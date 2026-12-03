@@ -1,0 +1,14 @@
+{
+    "slug": "messaging",
+    "nom": "Messagerie",
+    "version": "0.1.0",
+    "noyau_min": "0.0.1",
+    "auteur": "Kintai",
+    "confiance": "officiel",
+    "classe": "Kintai\\Bundles\\Messaging\\MessagingBundle",
+    "autoload": {
+        "Kintai\\Bundles\\Messaging\\": "src/"
+    },
+    "contrat": 1,
+    "contrat_revision": 4
+}
