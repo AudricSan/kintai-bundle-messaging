@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Translation\FileLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory as ValidationFactory;
+use Kintai\Contract\Droits\DroitsMagasin;
 use Kintai\Contract\Notifications\Notificateur;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger as MonologLogger;
@@ -24,12 +25,15 @@ use ReflectionProperty;
 
 /**
  * Mini-conteneur Illuminate : traducteur (langues du bundle) et base SQLite en mémoire avec les migrations du bundle,
- * plus les tables `users`, `stores`, `role_assignments` et `role_permissions` du noyau (colonnes réelles utiles au
- * bundle) : le bundle y lit sans que l'application complète soit chargée.
+ * plus les tables `users` et `stores` du noyau (colonnes réelles utiles au bundle) et un faux `DroitsMagasin` : le bundle
+ * y lit sans que l'application complète soit chargée.
  */
 abstract class TestCase extends BaseTestCase
 {
     protected Capsule $capsule;
+
+    /** Faux service de droits du noyau, lié au conteneur (contrat, révision 6). */
+    protected DroitsMagasinFaux $droitsMagasin;
 
     /** Faux notificateur du noyau : garde chaque envoi et peut échouer. */
     protected NotificateurEnregistre $notifications;
@@ -69,6 +73,9 @@ abstract class TestCase extends BaseTestCase
         $this->notifications = new NotificateurEnregistre;
         $conteneur->instance(Notificateur::class, $this->notifications);
 
+        $this->droitsMagasin = new DroitsMagasinFaux;
+        $conteneur->instance(DroitsMagasin::class, $this->droitsMagasin);
+
         $this->tablesDuNoyau();
 
         foreach (glob(dirname(__DIR__).'/database/migrations/*.php') ?: [] as $migration) {
@@ -90,7 +97,7 @@ abstract class TestCase extends BaseTestCase
         Container::getInstance()->make('translator')->setLocale($code);
     }
 
-    /** Colonnes du noyau (database/migrations/tenant : users, stores, rôles) utiles au bundle. */
+    /** Colonnes du noyau (database/migrations/tenant : users, stores) utiles au bundle. */
     private function tablesDuNoyau(): void
     {
         Schema::create('users', function (Blueprint $table) {
@@ -112,17 +119,6 @@ abstract class TestCase extends BaseTestCase
             $table->boolean('actif')->default(true);
             $table->softDeletes();
         });
-
-        Schema::create('role_permissions', function (Blueprint $table) {
-            $table->unsignedBigInteger('role_id');
-            $table->string('cle');
-        });
-
-        Schema::create('role_assignments', function (Blueprint $table) {
-            $table->unsignedBigInteger('user_id');
-            $table->unsignedBigInteger('role_id');
-            $table->unsignedBigInteger('store_id')->nullable();
-        });
     }
 
     protected function utilisateur(int $id, string $nom, bool $actif = true): void
@@ -142,18 +138,12 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Donne des permissions à un utilisateur par un rôle sur mesure : global (`$magasinId` nul) ou propre à un magasin.
+     * Donne des permissions à un utilisateur (faux `DroitsMagasin`) : globales (`$magasinId` nul) ou propres à un magasin.
      *
      * @param  list<string>  $cles
      */
     protected function droits(int $userId, array $cles, ?int $magasinId = null): void
     {
-        $roleId = (int) DB::table('role_permissions')->max('role_id') + 1;
-
-        foreach ($cles as $cle) {
-            DB::table('role_permissions')->insert(['role_id' => $roleId, 'cle' => $cle]);
-        }
-
-        DB::table('role_assignments')->insert(['user_id' => $userId, 'role_id' => $roleId, 'store_id' => $magasinId]);
+        $this->droitsMagasin->accorder($userId, $cles, $magasinId);
     }
 }

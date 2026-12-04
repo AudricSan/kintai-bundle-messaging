@@ -26,13 +26,14 @@ messages, non lus, masquage individuel) et notification « nouveau message ».
 
 `messaging.view`, `messaging.send`, `messaging.delete`. À l'activation, seul le rôle propriétaire les reçoit : les autres
 rôles se règlent dans l'écran des rôles. Le middleware du noyau ne dit que « détenue quelque part » : le périmètre exact est
-revérifié par magasin à chaque action (classe `Droits`, même sémantique que le noyau : `store_id` nul = rôle global).
+revérifié par magasin à chaque action par le service `DroitsMagasin` du contrat (périmètre nul = rôle global).
 
 ## Couplage au noyau
 
 Le bundle n'importe rien de l'application (`App\`). Il lit par requêtes les tables du noyau `users` (`nom`, `actif`),
-`stores` (`nom`, `actif`, `deleted_at`), `store_user` (`actif`), `role_assignments` et `role_permissions` : un changement de ce
-schéma côté noyau est à répercuter dans `Droits` et `Messagerie`. Contrat : `contrat` 1, `contrat_revision` 4 (notifications).
+`stores` (`nom`, `actif`, `deleted_at`) et `store_user` (`actif`) : un changement de ce schéma côté noyau est à répercuter
+dans `Messagerie`. Les droits viennent de `DroitsMagasin` (révision 6), les notifications de `Notificateur` (révision 4).
+Contrat : `contrat` 1, `contrat_revision` 6.
 
 ## Données
 

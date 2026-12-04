@@ -109,7 +109,7 @@ final class MessagerieProtectionTest extends TestCase
 
     public function test_la_perte_du_droit_de_lecture_du_magasin_masque_les_conversations(): void
     {
-        DB::table('role_permissions')->where('cle', 'messaging.view')->delete();
+        $this->droitsMagasin->retirer('messaging.view');
 
         $this->assertSame([], Messagerie::conversations(1));
         $this->assertIntrouvable(fn () => Messagerie::ouvrir(1, $this->filA));
@@ -222,7 +222,7 @@ final class MessagerieProtectionTest extends TestCase
 
     public function test_masquer_exige_le_droit_delete(): void
     {
-        DB::table('role_permissions')->where('cle', 'messaging.delete')->delete();
+        $this->droitsMagasin->retirer('messaging.delete');
 
         $this->expectException(AuthorizationException::class);
         Messagerie::masquer(1, $this->filA);

@@ -10,6 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Kintai\Contract\Droits\DroitsMagasin;
 use Kintai\Contract\Notifications\Notificateur;
 use stdClass;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -125,8 +126,11 @@ final class Messagerie
     {
         $requete = DB::table('stores')->whereNull('deleted_at')->where('actif', true)->orderBy('nom');
 
-        if (! Droits::global($userId, 'messaging.send')) {
-            $requete->whereIn('id', Droits::magasins($userId, 'messaging.send'));
+        // Périmètre nul = rôle global : tous les magasins.
+        $perimetre = self::droits()->magasinsPour($userId, 'messaging.send');
+
+        if ($perimetre !== null) {
+            $requete->whereIn('id', $perimetre);
         }
 
         $cibles = [];
@@ -166,7 +170,7 @@ final class Messagerie
     {
         $maintenant ??= CarbonImmutable::now('UTC');
 
-        if (! Droits::peut($userId, 'messaging.send', $magasinId)) {
+        if (! self::droits()->peut($userId, 'messaging.send', $magasinId)) {
             throw new AuthorizationException(__('messaging.error_forbidden'));
         }
 
@@ -234,7 +238,7 @@ final class Messagerie
         $maintenant ??= CarbonImmutable::now('UTC');
         $fil = self::filDuParticipant($userId, $filId);
 
-        if (! Droits::peut($userId, 'messaging.send', (int) $fil->store_id)) {
+        if (! self::droits()->peut($userId, 'messaging.send', (int) $fil->store_id)) {
             throw new AuthorizationException(__('messaging.error_forbidden'));
         }
 
@@ -267,7 +271,7 @@ final class Messagerie
     {
         $fil = self::filDuParticipant($userId, $filId);
 
-        if (! Droits::peut($userId, 'messaging.delete', (int) $fil->store_id)) {
+        if (! self::droits()->peut($userId, 'messaging.delete', (int) $fil->store_id)) {
             throw new AuthorizationException(__('messaging.error_forbidden'));
         }
 
@@ -303,18 +307,25 @@ final class Messagerie
             throw new NotFoundHttpException(__('messaging.error_not_found'));
         }
 
-        if (! Droits::peut($userId, 'messaging.delete', (int) $fil->store_id) || (int) $message->sender_id !== $userId) {
+        if (! self::droits()->peut($userId, 'messaging.delete', (int) $fil->store_id) || (int) $message->sender_id !== $userId) {
             throw new AuthorizationException(__('messaging.error_delete_own_only'));
         }
 
         DB::table('messaging_messages')->where('id', $messageId)->delete();
     }
 
+    /** Droits par magasin calculés par le noyau (contrat, révision 6). */
+    private static function droits(): DroitsMagasin
+    {
+        return app(DroitsMagasin::class);
+    }
+
     /** Fils de l'utilisateur, non masqués, dans le périmètre de `messaging.view` ; nul s'il n'a ce droit nulle part. */
     private static function filsVisibles(int $userId): ?Builder
     {
-        $global = Droits::global($userId, 'messaging.view');
-        $magasins = Droits::magasins($userId, 'messaging.view');
+        $perimetre = self::droits()->magasinsPour($userId, 'messaging.view');
+        $global = $perimetre === null;
+        $magasins = $perimetre ?? [];
 
         if (! $global && $magasins === []) {
             return null;
