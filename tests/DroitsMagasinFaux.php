@@ -59,6 +59,6 @@ final class DroitsMagasinFaux implements DroitsMagasin
 
         sort($magasins);
 
-        return array_values($magasins);
+        return $magasins;
     }
 }
